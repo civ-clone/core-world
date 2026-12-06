@@ -17,6 +17,7 @@ export interface IWorld extends IDataObject {
     landMasses(): LandMass[];
     map(iterator: (item: Tile, i: number) => any): any[];
     register(...tiles: Tile[]): void;
+    seed(randomNumberGenerator?: () => number): number;
     tiles(): Tile[];
     topology(): ITopology;
     topologyId(): TopologyId;
@@ -36,6 +37,15 @@ export declare class World extends DataObject implements IWorld {
     private _height;
     private _landMassRegistry;
     private _ruleRegistry;
+    /**
+     * A number drawn once for the world, for rules that work features out from a square's position rather than storing
+     * them: Civilization's special resources follow a pattern on the map that this shifts from game to game
+     * (`map_rng_state`). Saved, because such a rule asks again whenever a square's terrain changes.
+     *
+     * `null` until a rule first asks (`seed()`), so a game that never asks draws nothing and plays as it did before the
+     * seed existed. A world saved before this was recorded has none, and `onHydrated` makes it `null`.
+     */
+    private _seed;
     private _tiles;
     /**
      * The registry's tiles in registration order, for `get`.
@@ -82,6 +92,11 @@ export declare class World extends DataObject implements IWorld {
     landMasses(): LandMass[];
     map(iterator: (item: Tile, i: number) => any): any[];
     register(...tiles: Tile[]): void;
+    /**
+     * The world's seed (`_seed`): drawn from `randomNumberGenerator` the first time it is asked for, as a whole number
+     * below 32,768 as Civilization's `map_rng_state` is, and the same number every time after, saves and loads included.
+     */
+    seed(randomNumberGenerator?: () => number): number;
     tiles(): Tile[];
     topology(): ITopology;
     topologyId(): TopologyId;
@@ -108,7 +123,9 @@ export declare class World extends DataObject implements IWorld {
      * A world saved before its topology id was recorded arrives without one.
      * Every world was square then, so it is given `'square'` here, and the next
      * save records it. One saved before its generator's id was recorded is given
-     * `null`, as a world from a generator that says nothing is.
+     * `null`, as a world from a generator that says nothing is, and one saved
+     * before its seed was recorded is given `null`, as a world whose seed nothing
+     * has asked for yet is.
      */
     onHydrated(): void;
 }
