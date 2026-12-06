@@ -167,6 +167,43 @@ describe('World', (): void => {
     expect(world.stateKeys()).to.include('_generatorId');
   });
 
+  it('should draw its seed only when first asked, as a saved whole number below 32,768, and keep it', async (): Promise<void> => {
+    const world = await generateWorld(generateGenerator(5, 7)),
+      draws: number[] = [0.5, 0.25],
+      random = chai.spy((): number => draws.shift()!);
+
+    expect(random).not.to.have.been.called();
+    expect(world.stateKeys()).to.include('_seed');
+    expect(World.transient).not.to.include('_seed');
+    expect((world as unknown as { _seed: unknown })._seed).null;
+    expect(world.seed(random)).to.equal(0x4000);
+    expect(world.seed(random)).to.equal(0x4000);
+    expect(random).to.have.been.called.once;
+    expect(world.seed((): number => 0.9999999)).to.equal(0x4000);
+    expect(
+      new World(new Generator(5, 7)).seed((): number => 0.9999999)
+    ).to.equal(0x7fff);
+  });
+
+  it('should keep its seed through a load, and draw one for a world saved before seeds were recorded', async (): Promise<void> => {
+    const world = await generateWorld(generateGenerator(5, 7)),
+      older = await generateWorld(generateGenerator(5, 7)),
+      fields = older as unknown as { [key: string]: unknown };
+
+    world.seed((): number => 0.5);
+    world.onHydrated();
+
+    expect(world.seed((): number => 0)).to.equal(0x4000);
+
+    // `hydrate` restores only the saved fields, without running the constructor, so a save from before the seed was
+    //  recorded leaves it unset.
+    delete fields._seed;
+    older.onHydrated();
+
+    expect(fields._seed).null;
+    expect(older.seed((): number => 0.25)).to.equal(0x2000);
+  });
+
   it('should load a world saved without a topology id as square, and save it from then on', async (): Promise<void> => {
     const world = await generateWorld(generateGenerator(5, 7)),
       fields = world as unknown as { [key: string]: unknown };

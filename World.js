@@ -9,6 +9,7 @@ const EntityRegistry_1 = require("@civ-clone/core-registry/EntityRegistry");
 const Tile_1 = require("./Tile");
 const LandMass_1 = require("./LandMass");
 const topologies_1 = require("./topologies");
+const core_random_1 = require("@civ-clone/core-random");
 /**
  * The id of the grid `topology` is on.
  *
@@ -37,6 +38,15 @@ class World extends DataObject_1.DataObject {
     constructor(generator, ruleRegistry = RuleRegistry_1.instance, landMassRegistry = LandMassRegistry_1.instance) {
         var _a, _b;
         super();
+        /**
+         * A number drawn once for the world, for rules that work features out from a square's position rather than storing
+         * them: Civilization's special resources follow a pattern on the map that this shifts from game to game
+         * (`map_rng_state`). Saved, because such a rule asks again whenever a square's terrain changes.
+         *
+         * `null` until a rule first asks (`seed()`), so a game that never asks draws nothing and plays as it did before the
+         * seed existed. A world saved before this was recorded has none, and `onHydrated` makes it `null`.
+         */
+        this._seed = null;
         this._tiles = new EntityRegistry_1.default(Tile_1.default);
         /**
          * The registry's tiles in registration order, for `get`.
@@ -145,6 +155,16 @@ class World extends DataObject_1.DataObject {
         this._tiles.register(...tiles);
         this._tileCache = null;
     }
+    /**
+     * The world's seed (`_seed`): drawn from `randomNumberGenerator` the first time it is asked for, as a whole number
+     * below 32,768 as Civilization's `map_rng_state` is, and the same number every time after, saves and loads included.
+     */
+    seed(randomNumberGenerator = core_random_1.instance) {
+        if (this._seed === null) {
+            this._seed = Math.floor(randomNumberGenerator() * 0x8000);
+        }
+        return this._seed;
+    }
     tiles() {
         return this.entries();
     }
@@ -185,7 +205,9 @@ class World extends DataObject_1.DataObject {
      * A world saved before its topology id was recorded arrives without one.
      * Every world was square then, so it is given `'square'` here, and the next
      * save records it. One saved before its generator's id was recorded is given
-     * `null`, as a world from a generator that says nothing is.
+     * `null`, as a world from a generator that says nothing is, and one saved
+     * before its seed was recorded is given `null`, as a world whose seed nothing
+     * has asked for yet is.
      */
     onHydrated() {
         const tiles = this._tiles;
@@ -195,6 +217,9 @@ class World extends DataObject_1.DataObject {
         }
         if (this._generatorId === undefined) {
             this._generatorId = null;
+        }
+        if (this._seed === undefined) {
+            this._seed = null;
         }
         if (!Array.isArray(tiles)) {
             return;
