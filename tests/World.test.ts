@@ -185,23 +185,48 @@ describe('World', (): void => {
     ).to.equal(0x7fff);
   });
 
-  it('should keep its seed through a load, and draw one for a world saved before seeds were recorded', async (): Promise<void> => {
-    const world = await generateWorld(generateGenerator(5, 7)),
+  it('should keep its seed through a save and load, and draw one for a world saved unseeded or before seeds were recorded', async (): Promise<void> => {
+    // As core-save-game's `hydrate` loads a world: a new object of its class, without running the constructor, given
+    //  only the fields `stateKeys` saves, then `onHydrated`. Plain values go through JSON, as a save carries them; the
+    //  references between entities are kept as they are.
+    const load = (world: World): World => {
+      const fields = world as unknown as { [key: string]: unknown },
+        loaded = Object.create(World.prototype) as World;
+
+      world.stateKeys().forEach((key: string): void => {
+        const value = fields[key];
+
+        (loaded as unknown as { [key: string]: unknown })[key] =
+          value === null || typeof value !== 'object'
+            ? JSON.parse(JSON.stringify(value ?? null))
+            : value;
+      });
+
+      loaded.onHydrated();
+
+      return loaded;
+    };
+
+    const seeded = await generateWorld(generateGenerator(5, 7)),
+      unseeded = await generateWorld(generateGenerator(5, 7)),
       older = await generateWorld(generateGenerator(5, 7)),
-      fields = older as unknown as { [key: string]: unknown };
+      random = chai.spy((): number => 0.25);
 
-    world.seed((): number => 0.5);
-    world.onHydrated();
+    seeded.seed((): number => 0.5);
 
-    expect(world.seed((): number => 0)).to.equal(0x4000);
+    expect(load(seeded).seed(random)).to.equal(0x4000);
+    expect(random).not.to.have.been.called();
 
-    // `hydrate` restores only the saved fields, without running the constructor, so a save from before the seed was
-    //  recorded leaves it unset.
-    delete fields._seed;
-    older.onHydrated();
+    const loadedUnseeded = load(unseeded);
 
-    expect(fields._seed).null;
-    expect(older.seed((): number => 0.25)).to.equal(0x2000);
+    expect(random).not.to.have.been.called();
+    expect(loadedUnseeded.seed(random)).to.equal(0x2000);
+    expect(random).to.have.been.called.once;
+
+    // A save from before the seed was recorded has no field for it.
+    delete (older as unknown as { [key: string]: unknown })._seed;
+
+    expect(load(older).seed((): number => 0.75)).to.equal(0x6000);
   });
 
   it('should load a world saved without a topology id as square, and save it from then on', async (): Promise<void> => {
