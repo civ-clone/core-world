@@ -11,6 +11,7 @@ import {
   instance as ruleRegistryInstance,
 } from '@civ-clone/core-rule/RuleRegistry';
 import Built from './Rules/Built';
+import Shaped from './Rules/Shaped';
 import EntityRegistry from '@civ-clone/core-registry/EntityRegistry';
 import Generator from '@civ-clone/core-world-generator/Generator';
 import { IRegistryIterator } from '@civ-clone/core-registry/Registry';
@@ -202,6 +203,8 @@ export class World extends DataObject implements IWorld {
       this._landMassRegistry.register(new LandMass(continent));
     }
 
+    // The land first, then everything that's placed on it (players, huts).
+    this._ruleRegistry.process(Shaped, this);
     this._ruleRegistry.process(Built, this);
 
     return this;
