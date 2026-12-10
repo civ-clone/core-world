@@ -5,6 +5,7 @@ const DataObject_1 = require("@civ-clone/core-data-object/DataObject");
 const LandMassRegistry_1 = require("./LandMassRegistry");
 const RuleRegistry_1 = require("@civ-clone/core-rule/RuleRegistry");
 const Built_1 = require("./Rules/Built");
+const Shaped_1 = require("./Rules/Shaped");
 const EntityRegistry_1 = require("@civ-clone/core-registry/EntityRegistry");
 const Tile_1 = require("./Tile");
 const LandMass_1 = require("./LandMass");
@@ -112,6 +113,8 @@ class World extends DataObject_1.DataObject {
             }
             this._landMassRegistry.register(new LandMass_1.default(continent));
         }
+        // The land first, then everything that's placed on it (players, huts).
+        this._ruleRegistry.process(Shaped_1.default, this);
         this._ruleRegistry.process(Built_1.default, this);
         return this;
     }

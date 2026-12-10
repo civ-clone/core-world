@@ -1,6 +1,7 @@
 import { Land, Water } from '@civ-clone/core-terrain/Types';
 import { generateGenerator, generateWorld } from './lib/buildWorld';
 import Built from '../Rules/Built';
+import Shaped from '../Rules/Shaped';
 import Effect from '@civ-clone/core-rule/Effect';
 import FillGenerator from './lib/FillGenerator';
 import Generator from '@civ-clone/core-world-generator/Generator';
@@ -277,6 +278,40 @@ describe('World', (): void => {
     await world.build();
 
     expect(worldBuiltSpy).called.once;
+  });
+
+  it('should process `Shaped` `Rule`s, with the land masses registered, before `Built` `Rule`s', async (): Promise<void> => {
+    const ruleRegistry = new RuleRegistry(),
+      landMassRegistry = new LandMassRegistry(),
+      world = new World(
+        generateGenerator(10, 10, Land),
+        ruleRegistry,
+        landMassRegistry
+      ),
+      order: string[] = [];
+
+    // `Built` is registered first, so the order below comes from `World.build()`, not from registration.
+    ruleRegistry.register(
+      new Built(
+        new Effect((built: World): void => {
+          expect(built).to.equal(world);
+
+          order.push('built');
+        })
+      ),
+      new Shaped(
+        new Effect((shaped: World): void => {
+          expect(shaped).to.equal(world);
+          expect(landMassRegistry.entries()).to.have.lengthOf(1);
+
+          order.push('shaped');
+        })
+      )
+    );
+
+    await world.build();
+
+    expect(order).to.deep.equal(['shaped', 'built']);
   });
 
   it('should generate the expected number of `LandMass`es', async (): Promise<void> => {
