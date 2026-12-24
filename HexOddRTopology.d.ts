@@ -8,16 +8,19 @@ type Offset = readonly [number, number];
  * always have; only which tiles neighbour which changes.
  *
  * Each tile has six neighbours, all sharing an edge. The world is an east–west
- * cylinder: `x` always wraps. `y` wraps as well when `wrapY` is set, which
- * needs an even `height` so that the rows either side of the seam keep the
- * parity the offsets depend on; by default it is set exactly when `height` is
- * even.
+ * cylinder unless `wrapX` is `false`: `x` wraps by default. `y` wraps as well
+ * when `wrapY` is set, which needs an even `height` so that the rows either
+ * side of the seam keep the parity the offsets depend on; by default it is set
+ * exactly when `height` is even. Off an edge that does not wrap there is
+ * nothing: `neighbour` returns `null`, `area` leaves those tiles out, and
+ * distances are measured the direct way only.
  */
 export declare class HexOddRTopology implements ITopology<HexDirection> {
     private _height;
     private _width;
+    private _wrapX;
     private _wrapY;
-    constructor(width: number, height: number, wrapY?: boolean);
+    constructor(width: number, height: number, wrapY?: boolean, wrapX?: boolean);
     /**
      * Every tile within `radius` hex steps of (`x`, `y`), as rings outward from
      * the centre: ring 0 is the centre itself, so it is always first, then each
@@ -26,10 +29,10 @@ export declare class HexOddRTopology implements ITopology<HexDirection> {
      * direction. That is 7 tiles at radius 1 and 19 at radius 2.
      *
      * Coordinates are wrapped into range as `neighbour` wraps them. A tile that
-     * falls off the top or bottom of a world that does not wrap vertically is
-     * left out, so an area near a pole has fewer tiles. A world narrower or
-     * shorter than the area repeats tiles rather than dropping them, as
-     * `SquareTopology.area` does.
+     * falls off an edge that does not wrap is left out, so an area near a pole,
+     * or near the side of a world that does not wrap east to west, has fewer
+     * tiles. On an axis that wraps, a world narrower or shorter than the area
+     * repeats tiles rather than dropping them, as `SquareTopology.area` does.
      */
     area(x: number, y: number, radius: number): [number, number][];
     /** `ne e se sw w nw`. */
@@ -58,6 +61,9 @@ export declare class HexOddRTopology implements ITopology<HexDirection> {
      * `SquareTopology.distance`. Nothing is allocated. The tests check it
      * against the axial formula over every candidate and against a
      * breadth-first search over `neighbour`.
+     *
+     * An axis that does not wrap has only the direct way, so its `dx` or `dy`
+     * is taken as it is.
      */
     distance(x1: number, y1: number, x2: number, y2: number): number;
     /** `ne e se sw w nw`: every neighbour of a hex shares an edge with it. */
@@ -73,7 +79,7 @@ export declare class HexOddRTopology implements ITopology<HexDirection> {
      * the right thing here.
      */
     logicalDelta(x1: number, y1: number, x2: number, y2: number): null;
-    /** `null` off the top or bottom when `y` does not wrap. */
+    /** `null` off an edge that does not wrap. */
     neighbour(x: number, y: number, direction: HexDirection): [number, number] | null;
     /**
      * A `switch` over shared, frozen tuples, picking the even- or odd-row step

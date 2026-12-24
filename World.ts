@@ -35,9 +35,12 @@ export interface IWorld extends IDataObject {
   register(...tiles: Tile[]): void;
   seed(randomNumberGenerator?: () => number): number;
   tiles(): Tile[];
+  tileAt(x: number, y: number): Tile | null;
   topology(): ITopology;
   topologyId(): TopologyId;
   width(): number;
+  wrapsX(): boolean;
+  wrapsY(): boolean;
 }
 
 /**
@@ -70,6 +73,22 @@ const topologyIdOf = (topology: object): TopologyId => {
       name || 'unnamed'
     }) has no id(): the copy of core-world that core-world-generator uses predates topology ids, so which grid it is cannot be recorded.`
   );
+};
+
+/**
+ * Whether `topology` wraps on the axis `wraps` asks about.
+ *
+ * Read from the generator's topology, as its id is, and for the same reason
+ * it may come from another copy of this package. Every copy that has
+ * topologies has `wrapsX` and `wrapsY`, but anything that says nothing is
+ * taken to wrap, as every world did before a world could have edges.
+ */
+const wrapOf = (topology: object, wraps: 'wrapsX' | 'wrapsY'): boolean => {
+  const method = (topology as Partial<Pick<ITopology, 'wrapsX' | 'wrapsY'>>)[
+    wraps
+  ];
+
+  return typeof method === 'function' ? method.call(topology) !== false : true;
 };
 
 export class World extends DataObject implements IWorld {
@@ -122,9 +141,9 @@ export class World extends DataObject implements IWorld {
    * The shape of the grid: neighbours, distance and surrounding areas, which
    * `Tile` and `Tileset` ask for rather than working out themselves.
    *
-   * Built lazily from `_topologyId` and the dimensions, so it is configuration
-   * rather than state and is not saved — a loaded world rebuilds it on first
-   * use.
+   * Built lazily from `_topologyId`, the dimensions and which axes wrap, so it
+   * is configuration rather than state and is not saved — a loaded world
+   * rebuilds it on first use.
    */
   private _topology: ITopology | null = null;
   /**
@@ -135,6 +154,15 @@ export class World extends DataObject implements IWorld {
    */
   private _topologyId: TopologyId;
   private _width: number;
+  /**
+   * Whether the world wraps east to west (`_wrapX`) and north to south
+   * (`_wrapY`), taken from its generator's topology: saved, like
+   * `_topologyId`, so that a loaded world has the edges it was made with. A
+   * world saved before these were recorded has neither, and `onHydrated` makes
+   * both `true`: every world wrapped both ways then.
+   */
+  private _wrapX: boolean;
+  private _wrapY: boolean;
 
   constructor(
     generator: Generator,
@@ -151,7 +179,12 @@ export class World extends DataObject implements IWorld {
     this._landMassRegistry = landMassRegistry;
     this._width = generator.width();
     this._ruleRegistry = ruleRegistry;
-    this._topologyId = topologyIdOf(generator.topology());
+
+    const topology = generator.topology();
+
+    this._topologyId = topologyIdOf(topology);
+    this._wrapX = wrapOf(topology, 'wrapsX');
+    this._wrapY = wrapOf(topology, 'wrapsY');
 
     this.addKey('height', 'tiles', 'width');
   }
@@ -226,6 +259,16 @@ export class World extends DataObject implements IWorld {
     return this._generatorId;
   }
 
+  /**
+   * The tile at (`x`, `y`), wrapped into range on each axis that wraps.
+   *
+   * On an axis that does not wrap there is no tile outside the world, and
+   * asking for one throws a `RangeError`: a caller that has worked out a
+   * position for itself and may be off the edge asks `tileAt` instead, which
+   * answers `null`. Throwing rather than answering `undefined` keeps this
+   * method's promise of a `Tile`, and makes arithmetic that assumed a wrap say
+   * so where it happens instead of failing somewhere else later.
+   */
   get(x: number, y: number): Tile {
     // Falsy rather than `=== null`: `Game.inject` is what puts a transient
     // field back after a load, and one it has no entry for arrives as
@@ -237,7 +280,23 @@ export class World extends DataObject implements IWorld {
       this._tileCache = this._tiles.entries();
     }
 
-    return this._tileCache[this._generator.coordsToIndex(x, y)];
+    const index = this.indexOf(x, y);
+
+    if (index === -1) {
+      throw new RangeError(
+        `World#get(${x}, ${y}): there is no tile there: the world is ${
+          this._width
+        }x${this._height} and does not wrap ${
+          this._wrapX
+            ? 'north to south'
+            : this._wrapY
+            ? 'east to west'
+            : 'east to west or north to south'
+        }. Use tileAt for a position that may be off the edge.`
+      );
+    }
+
+    return this._tileCache[index];
   }
 
   height(): number {
@@ -273,6 +332,22 @@ export class World extends DataObject implements IWorld {
     return this._seed;
   }
 
+  /**
+   * The tile at (`x`, `y`), wrapped into range on each axis that wraps, or
+   * `null` if that is off an edge that does not: `get` for a position that
+   * may not be on the map. Never `null` in a world that wraps both ways.
+   */
+  tileAt(x: number, y: number): Tile | null {
+    // Falsy rather than `=== null`, for the reason given in `get`.
+    if (!this._tileCache) {
+      this._tileCache = this._tiles.entries();
+    }
+
+    const index = this.indexOf(x, y);
+
+    return index === -1 ? null : this._tileCache[index];
+  }
+
   tiles(): Tile[] {
     return this.entries();
   }
@@ -285,7 +360,8 @@ export class World extends DataObject implements IWorld {
       this._topology = createTopology(
         this._topologyId,
         this._width,
-        this._height
+        this._height,
+        { x: this._wrapX, y: this._wrapY }
       );
     }
 
@@ -298,6 +374,53 @@ export class World extends DataObject implements IWorld {
 
   width(): number {
     return this._width;
+  }
+
+  /** Whether moving off the left or right edge comes back on the other. */
+  wrapsX(): boolean {
+    return this._wrapX;
+  }
+
+  /** Whether moving off the top or bottom edge comes back on the other. */
+  wrapsY(): boolean {
+    return this._wrapY;
+  }
+
+  /**
+   * Where the tile at (`x`, `y`) is in `_tileCache`, or `-1` off an edge that
+   * does not wrap.
+   *
+   * The world's own arithmetic, from its own saved size and wraps, and not its
+   * generator's `coordsToIndex`: a loaded world's generator is a plain one
+   * rebuilt from the size and grid, which knows nothing of the edges. On an
+   * axis that wraps it is that function's arithmetic exactly, so a world that
+   * wraps both ways finds the tiles it always has.
+   */
+  private indexOf(x: number, y: number): number {
+    const width = this._width,
+      height = this._height;
+
+    if (this._wrapX) {
+      while (x < 0) {
+        x += width;
+      }
+
+      x = x % width;
+    } else if (!(x >= 0 && x < width)) {
+      return -1;
+    }
+
+    if (this._wrapY) {
+      while (y < 0) {
+        y += height;
+      }
+
+      y = y % height;
+    } else if (!(y >= 0 && y < height)) {
+      return -1;
+    }
+
+    return y * width + x;
   }
 
   /**
@@ -324,7 +447,8 @@ export class World extends DataObject implements IWorld {
    * save records it. One saved before its generator's id was recorded is given
    * `null`, as a world from a generator that says nothing is, and one saved
    * before its seed was recorded is given `null`, as a world whose seed nothing
-   * has asked for yet is.
+   * has asked for yet is. One saved before a world could have edges says
+   * nothing of which axes wrap: both did, so both are made `true`.
    */
   onHydrated(): void {
     const tiles = this._tiles as unknown;
@@ -341,6 +465,14 @@ export class World extends DataObject implements IWorld {
 
     if (this._seed === undefined) {
       this._seed = null;
+    }
+
+    if (this._wrapX === undefined) {
+      this._wrapX = true;
+    }
+
+    if (this._wrapY === undefined) {
+      this._wrapY = true;
     }
 
     if (!Array.isArray(tiles)) {

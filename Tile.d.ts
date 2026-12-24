@@ -16,6 +16,7 @@ export interface ITile extends IDataObject {
     getAdjacent(): Tile[];
     getAdjacentDirections(): IAdjacentTiles[];
     getNeighbour(direction: INeighbouringTiles): Tile;
+    neighbour(direction: INeighbouringTiles): Tile | null;
     getNeighbouringDirections(): INeighbouringTiles[];
     getNeighbours(): Tile[];
     getSurroundingArea(radius: number): Tileset;
@@ -43,6 +44,11 @@ export declare class Tile extends DataObject implements ITile {
     private _yieldCache;
     constructor(x: number, y: number, terrain: Terrain, map: World, ruleRegistry?: RuleRegistry);
     clearYieldCache(player?: Player | null): void;
+    /**
+     * The tiles sharing an edge with this one, in the order of
+     * `getAdjacentDirections`. At an edge of a world that does not wrap there
+     * are fewer: a direction with no tile in it is left out.
+     */
     getAdjacent(): Tile[];
     /**
      * The world's edge directions, as a new array each call: a caller may sort
@@ -52,12 +58,24 @@ export declare class Tile extends DataObject implements ITile {
      * to the topology's own.
      */
     getAdjacentDirections(): IAdjacentTiles[];
+    /**
+     * The tile next to this one in `direction`.
+     *
+     * At an edge of a world that does not wrap there may be none, and asking
+     * for it throws `World#get`'s `RangeError`: ask `neighbour` instead, which
+     * answers `null`, wherever the world may have edges.
+     */
     getNeighbour(direction: INeighbouringTiles): Tile;
     /**
      * The world's directions, as a new array each call: a caller may sort or
      * splice what it gets.
      */
     getNeighbouringDirections(): INeighbouringTiles[];
+    /**
+     * Every tile next to this one, in the order of `getNeighbouringDirections`.
+     * At an edge of a world that does not wrap there are fewer: a direction
+     * with no tile in it is left out.
+     */
     getNeighbours(): Tile[];
     getSurroundingArea(radius?: number): Tileset;
     /**
@@ -70,6 +88,12 @@ export declare class Tile extends DataObject implements ITile {
     isNeighbourOf(otherTile: Tile): boolean;
     isWater(): boolean;
     map(): World;
+    /**
+     * The tile next to this one in `direction`, or `null` when that is off an
+     * edge of a world that does not wrap: `getNeighbour` for a world that may
+     * have edges. Never `null` in a world that wraps both ways.
+     */
+    neighbour(direction: INeighbouringTiles): Tile | null;
     score(player?: Player | null, values?: IYieldMap[]): number;
     terrain(): Terrain;
     /**
@@ -79,6 +103,8 @@ export declare class Tile extends DataObject implements ITile {
     setTerrain(terrain: Terrain): void;
     x(): number;
     y(): number;
+    /** The tiles in `directions`, in that order, without those off an edge. */
+    private existing;
     yields(player?: Player | null): Yield[];
 }
 export default Tile;

@@ -30,6 +30,7 @@ export interface ITile extends IDataObject {
   getAdjacent(): Tile[];
   getAdjacentDirections(): IAdjacentTiles[];
   getNeighbour(direction: INeighbouringTiles): Tile;
+  neighbour(direction: INeighbouringTiles): Tile | null;
   getNeighbouringDirections(): INeighbouringTiles[];
   getNeighbours(): Tile[];
   getSurroundingArea(radius: number): Tileset;
@@ -79,10 +80,13 @@ export class Tile extends DataObject implements ITile {
     this._yieldCache.delete(player);
   }
 
+  /**
+   * The tiles sharing an edge with this one, in the order of
+   * `getAdjacentDirections`. At an edge of a world that does not wrap there
+   * are fewer: a direction with no tile in it is left out.
+   */
   getAdjacent(): Tile[] {
-    return this.getAdjacentDirections().map(
-      (direction: IAdjacentTiles): Tile => this.getNeighbour(direction)
-    );
+    return this.existing(this.getAdjacentDirections());
   }
 
   /**
@@ -96,6 +100,13 @@ export class Tile extends DataObject implements ITile {
     return this._map.topology().edgeDirections().slice() as IAdjacentTiles[];
   }
 
+  /**
+   * The tile next to this one in `direction`.
+   *
+   * At an edge of a world that does not wrap there may be none, and asking
+   * for it throws `World#get`'s `RangeError`: ask `neighbour` instead, which
+   * answers `null`, wherever the world may have edges.
+   */
   getNeighbour(direction: INeighbouringTiles): Tile {
     const offset = this._map.topology().offset(direction, this._x, this._y);
 
@@ -110,11 +121,14 @@ export class Tile extends DataObject implements ITile {
     return this._map.topology().directions().slice() as INeighbouringTiles[];
   }
 
+  /**
+   * Every tile next to this one, in the order of `getNeighbouringDirections`.
+   * At an edge of a world that does not wrap there are fewer: a direction
+   * with no tile in it is left out.
+   */
   getNeighbours(): Tile[] {
     if (!this._neighbours.length) {
-      this._neighbours = this.getNeighbouringDirections().map(
-        (direction: INeighbouringTiles): Tile => this.getNeighbour(direction)
-      );
+      this._neighbours = this.existing(this.getNeighbouringDirections());
     }
 
     return this._neighbours;
@@ -157,6 +171,24 @@ export class Tile extends DataObject implements ITile {
 
   map(): World {
     return this._map;
+  }
+
+  /**
+   * The tile next to this one in `direction`, or `null` when that is off an
+   * edge of a world that does not wrap: `getNeighbour` for a world that may
+   * have edges. Never `null` in a world that wraps both ways.
+   */
+  neighbour(direction: INeighbouringTiles): Tile | null {
+    const map = this._map,
+      offset = map.topology().offset(direction, this._x, this._y);
+
+    // A world from a copy of this package that predates edges has no
+    // `tileAt`, and wraps both ways, so its `get` always finds a tile.
+    if (typeof map.tileAt !== 'function') {
+      return map.get(this._x + offset[0], this._y + offset[1]);
+    }
+
+    return map.tileAt(this._x + offset[0], this._y + offset[1]);
   }
 
   score(
@@ -203,6 +235,21 @@ export class Tile extends DataObject implements ITile {
 
   y(): number {
     return this._y;
+  }
+
+  /** The tiles in `directions`, in that order, without those off an edge. */
+  private existing(directions: INeighbouringTiles[]): Tile[] {
+    const tiles: Tile[] = [];
+
+    for (const direction of directions) {
+      const tile = this.neighbour(direction);
+
+      if (tile !== null) {
+        tiles.push(tile);
+      }
+    }
+
+    return tiles;
   }
 
   yields(player: Player | null = null): Yield[] {

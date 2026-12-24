@@ -3,18 +3,27 @@ export type SquareEdgeDirection = 'n' | 'e' | 's' | 'w';
 export type SquareDirection = SquareEdgeDirection | 'ne' | 'se' | 'sw' | 'nw';
 type Offset = readonly [number, number];
 /**
- * The square grid every world has used so far: eight neighbours, four of them
- * sharing an edge, and both axes wrapping, so the world is a torus.
+ * The square grid: eight neighbours, four of them sharing an edge.
+ *
+ * Both axes wrap unless told otherwise, so the world is a torus, as every
+ * world was before a world could have edges. `wrapY` is whether it wraps north
+ * to south and `wrapX` whether it wraps east to west, in the order the other
+ * grids take them. Off an edge that does not wrap there is nothing:
+ * `neighbour` returns `null`, `area` leaves those tiles out, and distances are
+ * measured the direct way only.
  */
 export declare class SquareTopology implements ITopology<SquareDirection> {
     private _height;
     private _width;
-    constructor(width: number, height: number);
+    private _wrapX;
+    private _wrapY;
+    constructor(width: number, height: number, wrapY?: boolean, wrapX?: boolean);
     /**
      * The square of side `2 * radius + 1` centred on (`x`, `y`), x-major: every
      * `y` from top to bottom for the leftmost column, then the next column, and
      * so on. Coordinates are wrapped into range. A world narrower or shorter
-     * than the square repeats tiles rather than dropping them.
+     * than the square repeats tiles rather than dropping them, on an axis that
+     * wraps; columns and rows off an edge that does not wrap are left out.
      *
      * This is the order `Tileset.fromSurrounding` has always produced, and the
      * order a city's fat cross is currently cut from.
@@ -53,6 +62,9 @@ export declare class SquareTopology implements ITopology<SquareDirection> {
      * and 82,110 tile pairs: bit-identical for every one. (This was
      * `Tile.distanceFrom` until the grid's geometry moved behind `ITopology`;
      * that move was checked the same way.)
+     *
+     * An axis that does not wrap has only the direct way, so its gap is taken
+     * as it is.
      */
     distance(x1: number, y1: number, x2: number, y2: number): number;
     /** `n e s w`. */
@@ -61,11 +73,12 @@ export declare class SquareTopology implements ITopology<SquareDirection> {
     id(): 'square';
     /**
      * `x` and `y` are already the logical axes: each the shortest signed gap on
-     * its own axis, as `distance` takes them.
+     * its own axis, as `distance` takes them, and the direct gap on an axis that
+     * does not wrap.
      */
     logicalDelta(x1: number, y1: number, x2: number, y2: number): [number, number];
-    /** Never `null`: both axes wrap. */
-    neighbour(x: number, y: number, direction: SquareDirection): [number, number];
+    /** `null` off an edge that does not wrap; never `null` when both axes do. */
+    neighbour(x: number, y: number, direction: SquareDirection): [number, number] | null;
     /**
      * A `switch` over shared, frozen tuples: the same handful of comparisons the
      * `if` chain in `Tile.getNeighbour` used to make, and nothing allocated.
@@ -77,7 +90,8 @@ export declare class SquareTopology implements ITopology<SquareDirection> {
      * axes' gaps (the Chebyshev distance), each measured the short way round as
      * `distance` measures it. The larger of two values grows with both, so, as
      * there, the shortest of the nine ways round is the shortest horizontal
-     * paired with the shortest vertical, and nothing is allocated.
+     * paired with the shortest vertical, and nothing is allocated. An axis that
+     * does not wrap has only the direct way.
      */
     steps(x1: number, y1: number, x2: number, y2: number): number;
     /** Any whole width and height of at least one. */

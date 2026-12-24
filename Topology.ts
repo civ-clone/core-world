@@ -9,6 +9,13 @@
 export type TopologyId = 'square' | 'staggered-iso' | 'hex-odd-r';
 
 /**
+ * Which axes of a world wrap: `x` for east to west, `y` for north to south.
+ * One that is left out wraps, as every world did before a world could have
+ * edges. `createTopology` takes one, and a `World` saves its own.
+ */
+export type TopologyWrap = { x?: boolean; y?: boolean };
+
+/**
  * The shape of a world's grid: which tiles neighbour which, how far apart two
  * tiles are, and which tiles lie within a radius of one.
  *
@@ -26,14 +33,19 @@ export interface ITopology<D extends string = string> {
   /**
    * The storage coordinates of every tile within `radius` of (`x`, `y`),
    * wrapped into range, in the order the implementation documents. That order
-   * matters to callers that keep the first tiles they are given.
+   * matters to callers that keep the first tiles they are given. Tiles off the
+   * edge of an axis that does not wrap are left out, so an area near an edge
+   * has fewer tiles.
    */
   area(x: number, y: number, radius: number): [number, number][];
 
   /** Every neighbouring direction, in a stable order. */
   directions(): readonly D[];
 
-  /** The shortest distance between two tiles, the short way round any wrap. */
+  /**
+   * The shortest distance between two tiles, the short way round any wrap.
+   * An axis that does not wrap has only the direct way.
+   */
   distance(x1: number, y1: number, x2: number, y2: number): number;
 
   /** The directions whose neighbour shares an edge, in a stable order. */
@@ -64,6 +76,8 @@ export interface ITopology<D extends string = string> {
    *   way round.)
    * - When the two tiles are exactly half the world apart east to west, or
    *   north to south, the way that does not cross the seam.
+   * - On an axis that does not wrap there is no seam to cross, so the direct
+   *   way is the only one.
    * - Whole numbers, never `-0`, in a new array each call.
    *
    * On the square grid the axes are `x` and `y`. On the staggered isometric

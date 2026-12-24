@@ -19,9 +19,12 @@ export interface IWorld extends IDataObject {
     register(...tiles: Tile[]): void;
     seed(randomNumberGenerator?: () => number): number;
     tiles(): Tile[];
+    tileAt(x: number, y: number): Tile | null;
     topology(): ITopology;
     topologyId(): TopologyId;
     width(): number;
+    wrapsX(): boolean;
+    wrapsY(): boolean;
 }
 export declare class World extends DataObject implements IWorld {
     static readonly transient: string[];
@@ -67,9 +70,9 @@ export declare class World extends DataObject implements IWorld {
      * The shape of the grid: neighbours, distance and surrounding areas, which
      * `Tile` and `Tileset` ask for rather than working out themselves.
      *
-     * Built lazily from `_topologyId` and the dimensions, so it is configuration
-     * rather than state and is not saved — a loaded world rebuilds it on first
-     * use.
+     * Built lazily from `_topologyId`, the dimensions and which axes wrap, so it
+     * is configuration rather than state and is not saved — a loaded world
+     * rebuilds it on first use.
      */
     private _topology;
     /**
@@ -80,12 +83,31 @@ export declare class World extends DataObject implements IWorld {
      */
     private _topologyId;
     private _width;
+    /**
+     * Whether the world wraps east to west (`_wrapX`) and north to south
+     * (`_wrapY`), taken from its generator's topology: saved, like
+     * `_topologyId`, so that a loaded world has the edges it was made with. A
+     * world saved before these were recorded has neither, and `onHydrated` makes
+     * both `true`: every world wrapped both ways then.
+     */
+    private _wrapX;
+    private _wrapY;
     constructor(generator: Generator, ruleRegistry?: RuleRegistry, landMassRegistry?: LandMassRegistry);
     build(): Promise<World>;
     entries(): Tile[];
     filter(iterator: IRegistryIterator<Tile>): Tile[];
     forEach(iterator: (item: Tile, i: number) => void): void;
     generatorId(): string | null;
+    /**
+     * The tile at (`x`, `y`), wrapped into range on each axis that wraps.
+     *
+     * On an axis that does not wrap there is no tile outside the world, and
+     * asking for one throws a `RangeError`: a caller that has worked out a
+     * position for itself and may be off the edge asks `tileAt` instead, which
+     * answers `null`. Throwing rather than answering `undefined` keeps this
+     * method's promise of a `Tile`, and makes arithmetic that assumed a wrap say
+     * so where it happens instead of failing somewhere else later.
+     */
     get(x: number, y: number): Tile;
     height(): number;
     includes(tile: Tile): boolean;
@@ -97,10 +119,31 @@ export declare class World extends DataObject implements IWorld {
      * below 32,768 as Civilization's `map_rng_state` is, and the same number every time after, saves and loads included.
      */
     seed(randomNumberGenerator?: () => number): number;
+    /**
+     * The tile at (`x`, `y`), wrapped into range on each axis that wraps, or
+     * `null` if that is off an edge that does not: `get` for a position that
+     * may not be on the map. Never `null` in a world that wraps both ways.
+     */
+    tileAt(x: number, y: number): Tile | null;
     tiles(): Tile[];
     topology(): ITopology;
     topologyId(): TopologyId;
     width(): number;
+    /** Whether moving off the left or right edge comes back on the other. */
+    wrapsX(): boolean;
+    /** Whether moving off the top or bottom edge comes back on the other. */
+    wrapsY(): boolean;
+    /**
+     * Where the tile at (`x`, `y`) is in `_tileCache`, or `-1` off an edge that
+     * does not wrap.
+     *
+     * The world's own arithmetic, from its own saved size and wraps, and not its
+     * generator's `coordsToIndex`: a loaded world's generator is a plain one
+     * rebuilt from the size and grid, which knows nothing of the edges. On an
+     * axis that wraps it is that function's arithmetic exactly, so a world that
+     * wraps both ways finds the tiles it always has.
+     */
+    private indexOf;
     /**
      * Put the registry back around the restored tiles.
      *
@@ -125,7 +168,8 @@ export declare class World extends DataObject implements IWorld {
      * save records it. One saved before its generator's id was recorded is given
      * `null`, as a world from a generator that says nothing is, and one saved
      * before its seed was recorded is given `null`, as a world whose seed nothing
-     * has asked for yet is.
+     * has asked for yet is. One saved before a world could have edges says
+     * nothing of which axes wrap: both did, so both are made `true`.
      */
     onHydrated(): void;
 }
