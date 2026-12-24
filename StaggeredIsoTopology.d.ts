@@ -31,18 +31,24 @@ type Offset = readonly [number, number];
  *   neighbours, areas and distances mean what they mean on the square grid,
  *   and every rule written for it carries over unchanged.
  *
- * The world always wraps east to west. It wraps north to south only when its
- * height is even (the default when `wrapY` is not given), because a seam
- * between two rows of the same parity would leave the stagger out of step;
- * `validate` refuses an odd height that is asked to wrap. Off a top or bottom
- * edge that does not wrap there is nothing: `neighbour` returns `null` and
- * `area` leaves those tiles out.
+ * The world wraps east to west unless `wrapX` is `false`. It wraps north to
+ * south only when its height is even (the default when `wrapY` is not given),
+ * because a seam between two rows of the same parity would leave the stagger
+ * out of step; `validate` refuses an odd height that is asked to wrap. Off an
+ * edge that does not wrap there is nothing: `neighbour` returns `null`, `area`
+ * leaves those tiles out, and distances are measured the direct way only.
+ *
+ * A world that does not wrap east to west is still a `width × height`
+ * rectangle of storage, so its left and right edges are staggered as its rows
+ * are: an odd row's last tile stands half a tile further east than an even
+ * row's.
  */
 export declare class StaggeredIsoTopology implements ITopology<StaggeredIsoDirection> {
     private _height;
     private _width;
+    private _wrapX;
     private _wrapY;
-    constructor(width: number, height: number, wrapY?: boolean);
+    constructor(width: number, height: number, wrapY?: boolean, wrapX?: boolean);
     /**
      * The Chebyshev box of side `2 * radius + 1` in logical coordinates centred
      * on (`x`, `y`) — the square grid's box, so 9 tiles at radius 1 and 25 at
@@ -55,10 +61,11 @@ export declare class StaggeredIsoTopology implements ITopology<StaggeredIsoDirec
      * from its north-east end to its south-west end. At radius 1 that is
      * `n nw w ne (centre) sw e se s`.
      *
-     * Coordinates are wrapped into range as `neighbour` wraps them. Rows off a
-     * top or bottom edge that does not wrap are left out, so an area near a
-     * pole has fewer tiles. A world narrower or shorter than the box repeats
-     * tiles rather than dropping them.
+     * Coordinates are wrapped into range as `neighbour` wraps them. Tiles off
+     * an edge that does not wrap are left out, so an area near a pole, or near
+     * the side of a world that does not wrap east to west, has fewer tiles. On
+     * an axis that wraps, a world narrower or shorter than the box repeats tiles
+     * rather than dropping them.
      */
     area(x: number, y: number, radius: number): [number, number][];
     /** `n ne e se s sw w nw`, as they look on screen. */
@@ -84,6 +91,9 @@ export declare class StaggeredIsoTopology implements ITopology<StaggeredIsoDirec
      * `Math.hypot` of the logical deltas, not `Math.sqrt` of the half-tile
      * ones, so that the number is bit-identical to the square grid's for the
      * same logical tiles.
+     *
+     * An axis that does not wrap has only the direct way, so its `Δd` or `Δy`
+     * is taken as it is.
      */
     distance(x1: number, y1: number, x2: number, y2: number): number;
     /** `ne se sw nw`: the diagonals are the directions that share an edge. */
@@ -103,13 +113,13 @@ export declare class StaggeredIsoTopology implements ITopology<StaggeredIsoDirec
      * shortest `Δd` and `Δy`. The smaller alone does not, and can be smaller
      * another way round.
      *
-     * `y` does not wrap unless `wrapsY()`, so across a top or bottom edge that
-     * does not wrap there is only the direct way.
+     * `y` does not wrap unless `wrapsY()`, nor `d` unless `wrapsX()`, so across
+     * an edge that does not wrap there is only the direct way.
      */
     logicalDelta(x1: number, y1: number, x2: number, y2: number): [number, number];
     /**
-     * Wraps east to west always, and north to south when `wrapsY()`; `null` off
-     * a top or bottom edge that does not.
+     * Wraps east to west when `wrapsX()` and north to south when `wrapsY()`;
+     * `null` off an edge that does not.
      */
     neighbour(x: number, y: number, direction: StaggeredIsoDirection): [number, number] | null;
     /**
@@ -138,5 +148,11 @@ export declare class StaggeredIsoTopology implements ITopology<StaggeredIsoDirec
     validate(width: number, height: number): void;
     wrapsX(): boolean;
     wrapsY(): boolean;
+    /**
+     * How far apart two tiles' centres are east to west, in half-tile steps
+     * (`|Δd|`): the short way round when the world wraps east to west, and the
+     * direct way when it does not.
+     */
+    private columnGap;
 }
 export default StaggeredIsoTopology;

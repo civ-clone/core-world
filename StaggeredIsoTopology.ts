@@ -123,25 +123,33 @@ const shortestSignedOnAxis = (delta: number, size: number): number => {
  *   neighbours, areas and distances mean what they mean on the square grid,
  *   and every rule written for it carries over unchanged.
  *
- * The world always wraps east to west. It wraps north to south only when its
- * height is even (the default when `wrapY` is not given), because a seam
- * between two rows of the same parity would leave the stagger out of step;
- * `validate` refuses an odd height that is asked to wrap. Off a top or bottom
- * edge that does not wrap there is nothing: `neighbour` returns `null` and
- * `area` leaves those tiles out.
+ * The world wraps east to west unless `wrapX` is `false`. It wraps north to
+ * south only when its height is even (the default when `wrapY` is not given),
+ * because a seam between two rows of the same parity would leave the stagger
+ * out of step; `validate` refuses an odd height that is asked to wrap. Off an
+ * edge that does not wrap there is nothing: `neighbour` returns `null`, `area`
+ * leaves those tiles out, and distances are measured the direct way only.
+ *
+ * A world that does not wrap east to west is still a `width × height`
+ * rectangle of storage, so its left and right edges are staggered as its rows
+ * are: an odd row's last tile stands half a tile further east than an even
+ * row's.
  */
 export class StaggeredIsoTopology implements ITopology<StaggeredIsoDirection> {
   private _height: number;
   private _width: number;
+  private _wrapX: boolean;
   private _wrapY: boolean;
 
   constructor(
     width: number,
     height: number,
-    wrapY: boolean = height % 2 === 0
+    wrapY: boolean = height % 2 === 0,
+    wrapX: boolean = true
   ) {
     this._height = height;
     this._width = width;
+    this._wrapX = wrapX;
     this._wrapY = wrapY;
 
     // An odd height asked to wrap north to south has no consistent geometry
@@ -162,10 +170,11 @@ export class StaggeredIsoTopology implements ITopology<StaggeredIsoDirection> {
    * from its north-east end to its south-west end. At radius 1 that is
    * `n nw w ne (centre) sw e se s`.
    *
-   * Coordinates are wrapped into range as `neighbour` wraps them. Rows off a
-   * top or bottom edge that does not wrap are left out, so an area near a
-   * pole has fewer tiles. A world narrower or shorter than the box repeats
-   * tiles rather than dropping them.
+   * Coordinates are wrapped into range as `neighbour` wraps them. Tiles off
+   * an edge that does not wrap are left out, so an area near a pole, or near
+   * the side of a world that does not wrap east to west, has fewer tiles. On
+   * an axis that wraps, a world narrower or shorter than the box repeats tiles
+   * rather than dropping them.
    */
   area(x: number, y: number, radius: number): [number, number][] {
     const pairs: [number, number][] = [],
@@ -178,6 +187,10 @@ export class StaggeredIsoTopology implements ITopology<StaggeredIsoDirection> {
         // halving is exact.
         const row = y + areaA + areaB,
           column = (d + areaA - areaB - (row & 1)) / 2;
+
+        if (!this._wrapX && (column < 0 || column >= this._width)) {
+          continue;
+        }
 
         if (this._wrapY) {
           pairs.push([wrap(column, this._width), wrap(row, this._height)]);
@@ -222,12 +235,12 @@ export class StaggeredIsoTopology implements ITopology<StaggeredIsoDirection> {
    * `Math.hypot` of the logical deltas, not `Math.sqrt` of the half-tile
    * ones, so that the number is bit-identical to the square grid's for the
    * same logical tiles.
+   *
+   * An axis that does not wrap has only the direct way, so its `Δd` or `Δy`
+   * is taken as it is.
    */
   distance(x1: number, y1: number, x2: number, y2: number): number {
-    const deltaD = shortestOnAxis(
-        2 * (x1 - x2) + (y1 & 1) - (y2 & 1),
-        2 * this._width
-      ),
+    const deltaD = this.columnGap(x1, y1, x2, y2),
       deltaY = this._wrapY
         ? shortestOnAxis(y1 - y2, this._height)
         : y1 < y2
@@ -260,8 +273,8 @@ export class StaggeredIsoTopology implements ITopology<StaggeredIsoDirection> {
    * shortest `Δd` and `Δy`. The smaller alone does not, and can be smaller
    * another way round.
    *
-   * `y` does not wrap unless `wrapsY()`, so across a top or bottom edge that
-   * does not wrap there is only the direct way.
+   * `y` does not wrap unless `wrapsY()`, nor `d` unless `wrapsX()`, so across
+   * an edge that does not wrap there is only the direct way.
    */
   logicalDelta(
     x1: number,
@@ -269,10 +282,10 @@ export class StaggeredIsoTopology implements ITopology<StaggeredIsoDirection> {
     x2: number,
     y2: number
   ): [number, number] {
-    const deltaD = shortestSignedOnAxis(
-        2 * (x2 - x1) + (y2 & 1) - (y1 & 1),
-        2 * this._width
-      ),
+    const directD = 2 * (x2 - x1) + (y2 & 1) - (y1 & 1),
+      deltaD = this._wrapX
+        ? shortestSignedOnAxis(directD, 2 * this._width)
+        : directD,
       deltaY = this._wrapY
         ? shortestSignedOnAxis(y2 - y1, this._height)
         : y2 - y1;
@@ -281,8 +294,8 @@ export class StaggeredIsoTopology implements ITopology<StaggeredIsoDirection> {
   }
 
   /**
-   * Wraps east to west always, and north to south when `wrapsY()`; `null` off
-   * a top or bottom edge that does not.
+   * Wraps east to west when `wrapsX()` and north to south when `wrapsY()`;
+   * `null` off an edge that does not.
    */
   neighbour(
     x: number,
@@ -290,17 +303,22 @@ export class StaggeredIsoTopology implements ITopology<StaggeredIsoDirection> {
     direction: StaggeredIsoDirection
   ): [number, number] | null {
     const [dx, dy] = this.offset(direction, x, y),
+      column = x + dx,
       row = y + dy;
 
+    if (!this._wrapX && (column < 0 || column >= this._width)) {
+      return null;
+    }
+
     if (this._wrapY) {
-      return [wrap(x + dx, this._width), wrap(row, this._height)];
+      return [wrap(column, this._width), wrap(row, this._height)];
     }
 
     if (row < 0 || row >= this._height) {
       return null;
     }
 
-    return [wrap(x + dx, this._width), row];
+    return [wrap(column, this._width), row];
   }
 
   /**
@@ -346,10 +364,7 @@ export class StaggeredIsoTopology implements ITopology<StaggeredIsoDirection> {
    * so the halving is exact. Nothing is allocated.
    */
   steps(x1: number, y1: number, x2: number, y2: number): number {
-    const deltaD = shortestOnAxis(
-        2 * (x1 - x2) + (y1 & 1) - (y2 & 1),
-        2 * this._width
-      ),
+    const deltaD = this.columnGap(x1, y1, x2, y2),
       deltaY = this._wrapY
         ? shortestOnAxis(y1 - y2, this._height)
         : y1 < y2
@@ -383,11 +398,26 @@ export class StaggeredIsoTopology implements ITopology<StaggeredIsoDirection> {
   }
 
   wrapsX(): boolean {
-    return true;
+    return this._wrapX;
   }
 
   wrapsY(): boolean {
     return this._wrapY;
+  }
+
+  /**
+   * How far apart two tiles' centres are east to west, in half-tile steps
+   * (`|Δd|`): the short way round when the world wraps east to west, and the
+   * direct way when it does not.
+   */
+  private columnGap(x1: number, y1: number, x2: number, y2: number): number {
+    const delta = 2 * (x1 - x2) + (y1 & 1) - (y2 & 1);
+
+    if (this._wrapX) {
+      return shortestOnAxis(delta, 2 * this._width);
+    }
+
+    return delta < 0 ? -delta : delta;
   }
 }
 

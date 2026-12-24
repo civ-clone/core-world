@@ -85,17 +85,30 @@ describe('World', (): void => {
     expect(world.topology()).instanceof(HexOddRTopology);
   });
 
-  it('should refuse, when first asked for its topology, a staggered or hexagonal world of odd height', async (): Promise<void> => {
+  it('should refuse, when first asked for its topology, a staggered or hexagonal world of odd height that wraps north to south', async (): Promise<void> => {
     const world = new World(
-      new FillGenerator(5, 6, Land, {
-        // Built without asking to wrap, so an odd height is allowed here; the
-        // world's own topology always wraps north to south.
-        topology: new StaggeredIsoTopology(6, 5),
-      })
-    );
+        new FillGenerator(5, 6, Land, {
+          // Built without asking to wrap, so it does not wrap north to south,
+          // which an odd height cannot: the world takes that from it.
+          topology: new StaggeredIsoTopology(6, 5),
+        })
+      ),
+      loaded = new World(new FillGenerator(4, 6, Land));
 
     expect(world.topologyId()).to.equal('staggered-iso');
-    expect((): unknown => world.topology()).to.throw(
+    expect(world.wrapsY()).false;
+    expect((): unknown => world.topology()).not.to.throw();
+    expect(world.topology().wrapsY()).false;
+
+    // Only a save could ask for both: a world's own generator's topology
+    // would already have refused to be built.
+    Object.assign(loaded, {
+      _height: 5,
+      _topologyId: 'staggered-iso',
+      _wrapY: true,
+    });
+
+    expect((): unknown => loaded.topology()).to.throw(
       Error,
       'StaggeredIsoTopology: cannot make a 6x5 world that wraps north to south: the height must be even'
     );

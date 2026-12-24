@@ -60,15 +60,18 @@ const shortestOnAxis = (delta, size) => {
  * always have; only which tiles neighbour which changes.
  *
  * Each tile has six neighbours, all sharing an edge. The world is an east–west
- * cylinder: `x` always wraps. `y` wraps as well when `wrapY` is set, which
- * needs an even `height` so that the rows either side of the seam keep the
- * parity the offsets depend on; by default it is set exactly when `height` is
- * even.
+ * cylinder unless `wrapX` is `false`: `x` wraps by default. `y` wraps as well
+ * when `wrapY` is set, which needs an even `height` so that the rows either
+ * side of the seam keep the parity the offsets depend on; by default it is set
+ * exactly when `height` is even. Off an edge that does not wrap there is
+ * nothing: `neighbour` returns `null`, `area` leaves those tiles out, and
+ * distances are measured the direct way only.
  */
 class HexOddRTopology {
-    constructor(width, height, wrapY = height % 2 === 0) {
+    constructor(width, height, wrapY = height % 2 === 0, wrapX = true) {
         this._height = height;
         this._width = width;
+        this._wrapX = wrapX;
         this._wrapY = wrapY;
         // An odd height asked to wrap north to south has no consistent geometry
         // (row parity cannot line up across the seam), so refuse to exist rather
@@ -83,10 +86,10 @@ class HexOddRTopology {
      * direction. That is 7 tiles at radius 1 and 19 at radius 2.
      *
      * Coordinates are wrapped into range as `neighbour` wraps them. A tile that
-     * falls off the top or bottom of a world that does not wrap vertically is
-     * left out, so an area near a pole has fewer tiles. A world narrower or
-     * shorter than the area repeats tiles rather than dropping them, as
-     * `SquareTopology.area` does.
+     * falls off an edge that does not wrap is left out, so an area near a pole,
+     * or near the side of a world that does not wrap east to west, has fewer
+     * tiles. On an axis that wraps, a world narrower or shorter than the area
+     * repeats tiles rather than dropping them, as `SquareTopology.area` does.
      */
     area(x, y, radius) {
         const pairs = [];
@@ -142,9 +145,16 @@ class HexOddRTopology {
      * `SquareTopology.distance`. Nothing is allocated. The tests check it
      * against the axial formula over every candidate and against a
      * breadth-first search over `neighbour`.
+     *
+     * An axis that does not wrap has only the direct way, so its `dx` or `dy`
+     * is taken as it is.
      */
     distance(x1, y1, x2, y2) {
-        const dx = shortestOnAxis(2 * (x1 - x2) + (y1 & 1) - (y2 & 1), 2 * this._width), dy = this._wrapY
+        const directX = 2 * (x1 - x2) + (y1 & 1) - (y2 & 1), dx = this._wrapX
+            ? shortestOnAxis(directX, 2 * this._width)
+            : directX < 0
+                ? -directX
+                : directX, dy = this._wrapY
             ? shortestOnAxis(y1 - y2, this._height)
             : y1 - y2 < 0
                 ? y2 - y1
@@ -170,13 +180,14 @@ class HexOddRTopology {
     logicalDelta(x1, y1, x2, y2) {
         return null;
     }
-    /** `null` off the top or bottom when `y` does not wrap. */
+    /** `null` off an edge that does not wrap. */
     neighbour(x, y, direction) {
-        const [dx, dy] = this.offset(direction, x, y), neighbourY = y + dy;
-        if (!this._wrapY && (neighbourY < 0 || neighbourY >= this._height)) {
+        const [dx, dy] = this.offset(direction, x, y), neighbourX = x + dx, neighbourY = y + dy;
+        if ((!this._wrapX && (neighbourX < 0 || neighbourX >= this._width)) ||
+            (!this._wrapY && (neighbourY < 0 || neighbourY >= this._height))) {
             return null;
         }
-        return [wrap(x + dx, this._width), wrap(neighbourY, this._height)];
+        return [wrap(neighbourX, this._width), wrap(neighbourY, this._height)];
     }
     /**
      * A `switch` over shared, frozen tuples, picking the even- or odd-row step
@@ -223,13 +234,14 @@ class HexOddRTopology {
         }
     }
     wrapsX() {
-        return true;
+        return this._wrapX;
     }
     wrapsY() {
         return this._wrapY;
     }
     pushTile(pairs, x, y) {
-        if (!this._wrapY && (y < 0 || y >= this._height)) {
+        if ((!this._wrapX && (x < 0 || x >= this._width)) ||
+            (!this._wrapY && (y < 0 || y >= this._height))) {
             return;
         }
         pairs.push([wrap(x, this._width), wrap(y, this._height)]);
