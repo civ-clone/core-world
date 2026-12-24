@@ -167,9 +167,9 @@ class World extends DataObject_1.DataObject {
         }
         const index = this.indexOf(x, y);
         if (index === -1) {
-            throw new RangeError(`World#get(${x}, ${y}): there is no tile there: the world is ${this._width}x${this._height} and does not wrap ${this._wrapX
+            throw new RangeError(`World#get(${x}, ${y}): there is no tile there: the world is ${this._width}x${this._height} and does not wrap ${this._wrapX !== false
                 ? 'north to south'
-                : this._wrapY
+                : this._wrapY !== false
                     ? 'east to west'
                     : 'east to west or north to south'}. Use tileAt for a position that may be off the edge.`);
         }
@@ -222,7 +222,7 @@ class World extends DataObject_1.DataObject {
         if (!this._topology) {
             // `createTopology` validates the dimensions, and throws for an id it
             // does not know.
-            this._topology = (0, topologies_1.default)(this._topologyId, this._width, this._height, { x: this._wrapX, y: this._wrapY });
+            this._topology = (0, topologies_1.default)(this._topologyId, this._width, this._height, { x: this._wrapX !== false, y: this._wrapY !== false });
         }
         return this._topology;
     }
@@ -234,11 +234,11 @@ class World extends DataObject_1.DataObject {
     }
     /** Whether moving off the left or right edge comes back on the other. */
     wrapsX() {
-        return this._wrapX;
+        return this._wrapX !== false;
     }
     /** Whether moving off the top or bottom edge comes back on the other. */
     wrapsY() {
-        return this._wrapY;
+        return this._wrapY !== false;
     }
     /**
      * Where the tile at (`x`, `y`) is in `_tileCache`, or `-1` off an edge that
@@ -252,7 +252,10 @@ class World extends DataObject_1.DataObject {
      */
     indexOf(x, y) {
         const width = this._width, height = this._height;
-        if (this._wrapX) {
+        // `!== false`, here and wherever the two are read: a world from a save
+        // made before they were recorded has neither until `onHydrated` has run,
+        // and anything that asks in between must find it wrapping, as it was.
+        if (this._wrapX !== false) {
             while (x < 0) {
                 x += width;
             }
@@ -261,7 +264,7 @@ class World extends DataObject_1.DataObject {
         else if (!(x >= 0 && x < width)) {
             return -1;
         }
-        if (this._wrapY) {
+        if (this._wrapY !== false) {
             while (y < 0) {
                 y += height;
             }

@@ -369,6 +369,36 @@ describe('World with edges', (): void => {
     expect((await shore({ x: false })).get(4, 1).isCoast()).true;
   });
 
+  topologyIds.forEach((id: TopologyId): void => {
+    it(`should wrap both ways while a save from before edges is still loading, before \`onHydrated\` (${id})`, async (): Promise<void> => {
+      const world = await worldOn(id),
+        fields = world as unknown as { [key: string]: unknown },
+        corner = world.get(0, 0),
+        neighbours = coordinates(corner.getNeighbours()),
+        last = world.get(width - 1, height - 1);
+
+      // As the fields are once a load has filled them and before the world's
+      //  own `onHydrated` has run: neither was in the save, and the caches
+      //  are empty.
+      delete fields._wrapX;
+      delete fields._wrapY;
+      fields._topology = null;
+      (corner as unknown as { _neighbours: Tile[] })._neighbours = [];
+
+      expect(world.wrapsX()).true;
+      expect(world.wrapsY()).true;
+      expect(world.topology().wrapsX()).true;
+      expect(world.topology().wrapsY()).true;
+      expect(world.get(-1, -1)).to.equal(last);
+      expect(world.get(width, height)).to.equal(corner);
+      expect(world.tileAt(-1, -1)).to.equal(last);
+      expect(coordinates(corner.getNeighbours())).to.eql(neighbours);
+      expect(corner.getNeighbours()).length(
+        world.topology().directions().length
+      );
+    });
+  });
+
   it('should fall back to `get` for a world from a copy without `tileAt`', async (): Promise<void> => {
     const world = await worldOn('square'),
       tile = world.get(0, 0);

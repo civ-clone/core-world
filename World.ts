@@ -287,9 +287,9 @@ export class World extends DataObject implements IWorld {
         `World#get(${x}, ${y}): there is no tile there: the world is ${
           this._width
         }x${this._height} and does not wrap ${
-          this._wrapX
+          this._wrapX !== false
             ? 'north to south'
-            : this._wrapY
+            : this._wrapY !== false
             ? 'east to west'
             : 'east to west or north to south'
         }. Use tileAt for a position that may be off the edge.`
@@ -361,7 +361,7 @@ export class World extends DataObject implements IWorld {
         this._topologyId,
         this._width,
         this._height,
-        { x: this._wrapX, y: this._wrapY }
+        { x: this._wrapX !== false, y: this._wrapY !== false }
       );
     }
 
@@ -378,12 +378,12 @@ export class World extends DataObject implements IWorld {
 
   /** Whether moving off the left or right edge comes back on the other. */
   wrapsX(): boolean {
-    return this._wrapX;
+    return this._wrapX !== false;
   }
 
   /** Whether moving off the top or bottom edge comes back on the other. */
   wrapsY(): boolean {
-    return this._wrapY;
+    return this._wrapY !== false;
   }
 
   /**
@@ -400,7 +400,10 @@ export class World extends DataObject implements IWorld {
     const width = this._width,
       height = this._height;
 
-    if (this._wrapX) {
+    // `!== false`, here and wherever the two are read: a world from a save
+    // made before they were recorded has neither until `onHydrated` has run,
+    // and anything that asks in between must find it wrapping, as it was.
+    if (this._wrapX !== false) {
       while (x < 0) {
         x += width;
       }
@@ -410,7 +413,7 @@ export class World extends DataObject implements IWorld {
       return -1;
     }
 
-    if (this._wrapY) {
+    if (this._wrapY !== false) {
       while (y < 0) {
         y += height;
       }
