@@ -12,6 +12,7 @@ export type IAdjacentTiles = SquareEdgeDirection;
 export type INeighbouringTiles = SquareDirection;
 export type IYieldMap = [typeof Yield, number];
 export interface ITile extends IDataObject {
+    cachedYields(player: Player | null): Yield[] | undefined;
     clearYieldCache(player: Player | null): void;
     getAdjacent(): Tile[];
     getAdjacentDirections(): IAdjacentTiles[];
@@ -43,6 +44,11 @@ export declare class Tile extends DataObject implements ITile {
     private _y;
     private _yieldCache;
     constructor(x: number, y: number, terrain: Terrain, map: World, ruleRegistry?: RuleRegistry);
+    /**
+     * The same array as `yields(player)` on a cache hit. A miss returns
+     * `undefined` without running any rules or filling the cache.
+     */
+    cachedYields(player?: Player | null): Yield[] | undefined;
     clearYieldCache(player?: Player | null): void;
     /**
      * The tiles sharing an edge with this one, in the order of

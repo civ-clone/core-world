@@ -26,6 +26,7 @@ type IYieldCache = Map<Player | null, Yield[]>;
 export type IYieldMap = [typeof Yield, number];
 
 export interface ITile extends IDataObject {
+  cachedYields(player: Player | null): Yield[] | undefined;
   clearYieldCache(player: Player | null): void;
   getAdjacent(): Tile[];
   getAdjacentDirections(): IAdjacentTiles[];
@@ -74,6 +75,14 @@ export class Tile extends DataObject implements ITile {
     this._ruleRegistry = ruleRegistry;
 
     this.addKey('terrain', 'isCoast', 'isLand', 'isWater', 'x', 'y', 'yields');
+  }
+
+  /**
+   * The same array as `yields(player)` on a cache hit. A miss returns
+   * `undefined` without running any rules or filling the cache.
+   */
+  cachedYields(player: Player | null = null): Yield[] | undefined {
+    return this._yieldCache.get(player);
   }
 
   clearYieldCache(player: Player | null = null): void {

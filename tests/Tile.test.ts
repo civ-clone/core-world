@@ -99,6 +99,40 @@ describe('Tile', (): void => {
     ).to.equal(2);
   });
 
+  it('should read cached yields without running the yield rules', async (): Promise<void> => {
+    const rules = new RuleRegistry(),
+      tile = await generateTile(rules),
+      player = new Player(rules);
+    let calls = 0;
+
+    rules.register(new YieldRule(new Effect(() => new TestYield(++calls))));
+
+    expect(tile.cachedYields(player)).to.equal(undefined);
+    expect(calls).to.equal(0);
+
+    const yields = tile.yields(player);
+
+    expect(tile.cachedYields(player)).to.equal(yields);
+    expect(tile.cachedYields(new Player(rules))).to.equal(undefined);
+
+    tile.clearYieldCache(player);
+
+    expect(tile.cachedYields(player)).to.equal(undefined);
+    expect(calls).to.equal(1);
+  });
+
+  it('should distinguish an empty cache entry from a miss for the default player', async (): Promise<void> => {
+    const tile = await generateTile(new RuleRegistry());
+
+    expect(tile.cachedYields()).to.equal(undefined);
+
+    const yields = tile.yields();
+
+    expect(yields).to.eql([]);
+    expect(tile.cachedYields(null)).to.equal(yields);
+    expect(tile.cachedYields()).to.equal(yields);
+  });
+
   it('should cache yields for a player', async (): Promise<void> => {
     const tile = await generateTile(ruleRegistry),
       player = new Player(ruleRegistry),
