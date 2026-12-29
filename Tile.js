@@ -21,6 +21,13 @@ class Tile extends DataObject_1.DataObject {
         this._ruleRegistry = ruleRegistry;
         this.addKey('terrain', 'isCoast', 'isLand', 'isWater', 'x', 'y', 'yields');
     }
+    /**
+     * The same array as `yields(player)` on a cache hit. A miss returns
+     * `undefined` without running any rules or filling the cache.
+     */
+    cachedYields(player = null) {
+        return this._yieldCache.get(player);
+    }
     clearYieldCache(player = null) {
         this._yieldCache.delete(player);
     }
